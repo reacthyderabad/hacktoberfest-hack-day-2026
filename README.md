@@ -2,7 +2,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white" alt="Node.js 20+" />
+  <img src="https://img.shields.io/badge/Node.js-20.19%2B-339933?logo=node.js&logoColor=white" alt="Node.js 20.19+" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/AI-Open%20Weight-8A2BE2" alt="Open-weight AI" />
 </p>
@@ -114,7 +114,7 @@ flowchart TD
 
 ### Prerequisites
 
-- Node.js 20 or newer
+- Node.js 20.19+ or 22.12+ (see the [Vite requirements](https://vite.dev/blog/announcing-vite8.html))
 - npm
 - Optional: GitHub token
 - Optional: Gemini / Groq / OpenRouter / Ollama credentials
@@ -122,8 +122,8 @@ flowchart TD
 ### 1) Clone the repository
 
 ```bash
-git clone https://github.com/ysathyasai/hacktoberfest-hack-day-2026.git
-cd hacktoberfest-hack-day-2026
+git clone https://github.com/ysathyasai/ContribReady.git
+cd ContribReady
 ```
 
 ### 2) Install dependencies
@@ -132,7 +132,7 @@ cd hacktoberfest-hack-day-2026
 npm run install:all
 ```
 
-This installs dependencies for both the backend and frontend.
+This installs locked dependencies for the backend and frontend. Run `npm test` for the offline GitHub context tests.
 
 ### 3) Configure environment variables
 
@@ -175,11 +175,17 @@ npm start
 | Variable | Description | Default |
 | --- | --- | --- |
 | `PORT` | Backend port | `3001` |
-| `GITHUB_TOKEN` | GitHub token for increased API capacity | optional |
+| `GITHUB_TOKEN` | Read-only, public-only GitHub token for increased API capacity | optional |
 | `AI_PROVIDER` | Model provider (`gemini`, `groq`, `openrouter`, `ollama`, `demo`) | `gemini` |
 | `AI_MODEL` | Model name / identifier | `gemma-4-31b-it` |
 | `GEMINI_API_KEY` | API key for Gemini-based models | optional |
 | `OLLAMA_HOST` | Local Ollama endpoint | `http://localhost:11434` |
+
+
+ContribReady is for public issues. Do not give its deployment a token that can
+access private or internal repositories. Leave `GITHUB_TOKEN` unset to use the
+anonymous quota or choose a demo sample. If you configure an AI provider,
+file excerpts and other public issue context may be sent to that provider.
 
 ---
 
