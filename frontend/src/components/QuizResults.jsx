@@ -1,28 +1,15 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { CheckCircle2, AlertTriangle, ExternalLink, RotateCcw, BookOpen, ShieldCheck, FileCode, Check, ListChecks } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, ExternalLink, RotateCcw, BookOpen, ShieldCheck, Check, ListChecks } from 'lucide-react';
 
 export default function QuizResults({
   evaluation,
   issue,
-  repository,
   relevantFiles = [],
   onRetake,
   onReviewPrep
 }) {
-  if (!evaluation) return null;
-
-  const {
-    score,
-    scorePercentage,
-    isPrepared,
-    headline,
-    verdict,
-    disclaimer,
-    breakdown = [],
-    reviewTopics = [],
-    nextSteps = []
-  } = evaluation;
+  const isPrepared = evaluation?.isPrepared === true;
 
   useEffect(() => {
     if (isPrepared) {
@@ -32,11 +19,23 @@ export default function QuizResults({
           spread: 70,
           origin: { y: 0.6 }
         });
-      } catch (e) {
+      } catch {
         // Safe fallback if canvas not available
       }
     }
   }, [isPrepared]);
+
+  if (!evaluation) return null;
+
+  const {
+    score,
+    scorePercentage,
+    headline,
+    verdict,
+    disclaimer,
+    breakdown = [],
+    reviewTopics = []
+  } = evaluation;
 
   const primaryStartFile = relevantFiles[0]?.path || 'Source files identified in dashboard';
   const testFile = relevantFiles.find(f => f.path.includes('test') || f.path.includes('spec'))?.path || 'Repository test suite';
