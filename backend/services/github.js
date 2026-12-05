@@ -19,10 +19,15 @@ export function parseGitHubIssueUrl(url) {
     throw new Error('Invalid GitHub issue URL. Expected format: https://github.com/owner/repository/issues/123');
   }
 
+  const issueNumber = Number(match[3]);
+  if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) {
+    throw new Error('The GitHub issue number must be a positive whole number.');
+  }
+
   return {
     owner: match[1],
     repo: match[2],
-    issueNumber: parseInt(match[3], 10),
+    issueNumber,
     canonicalUrl: `https://github.com/${match[1]}/${match[2]}/issues/${match[3]}`
   };
 }
@@ -96,6 +101,27 @@ export async function fetchRepositoryAndIssueContext(owner, repo, issueNumber, t
     timeout: 15000
   });
 
+  // A server-side token may have broader access than an anonymous visitor.
+  // Verify the repository is public before reading its issues, comments or files.
+  const publicRepositoryOnly = 'NOT_FOUND: ContribReady only analyzes issues in public GitHub repositories.';
+  const repoPath = `/repos/${owner}/${repo}`;
+  const getPublicRepository = async () => {
+    let response;
+    try {
+      response = await api.get(repoPath);
+    } catch (err) {
+      if (err.response?.status === 404) throw new Error(publicRepositoryOnly);
+      handleGitHubApiError(err, owner, repo, issueNumber, activeToken);
+    }
+    const repository = response.data;
+    if (repository?.private !== false || repository.visibility !== 'public') {
+      throw new Error(publicRepositoryOnly);
+    }
+    return repository;
+  };
+
+  const repoData = await getPublicRepository();
+
   // 1. Fetch Issue Data
   let issueRes;
   try {
@@ -124,20 +150,11 @@ export async function fetchRepositoryAndIssueContext(owner, repo, issueNumber, t
     console.warn('[GitHub Engine] Could not fetch issue comments:', err.message);
   }
 
-  // 3. Fetch Repository Details
-  let repoRes;
-  try {
-    repoRes = await api.get(`/repos/${owner}/${repo}`);
-  } catch (err) {
-    handleGitHubApiError(err, owner, repo, issueNumber, activeToken);
-  }
-  const repoData = repoRes.data;
-
   // 4. Fetch Repository Tree (recursive tree of default branch)
   const defaultBranch = repoData.default_branch || 'main';
   let treeItems = [];
   try {
-    const treeRes = await api.get(`/repos/${owner}/${repo}/git/trees/${defaultBranch}?recursive=1`);
+    const treeRes = await api.get(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`);
     if (treeRes.data && Array.isArray(treeRes.data.tree)) {
       treeItems = treeRes.data.tree;
     }
@@ -187,20 +204,23 @@ export async function fetchRepositoryAndIssueContext(owner, repo, issueNumber, t
   // Top candidate files to fetch content for (up to 5 most relevant)
   const topCandidateFiles = scoredFiles.slice(0, 5);
 
-  // 6. Fetch file contents (using raw.githubusercontent.com or API)
+  // Fetch source without authentication and cap bytes before truncating text.
+  const rawBase = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch.split('/').map(encodeURIComponent).join('/')}`;
+  const fetchPublicFile = (filePath, timeout = 8000) => axios.get(
+    `${rawBase}/${filePath.split('/').map(encodeURIComponent).join('/')}`,
+    {
+      timeout,
+      maxContentLength: 512 * 1024,
+      responseType: 'text',
+      headers: { 'User-Agent': 'ContribReady-Engine/1.0' }
+    }
+  );
+
+  // 6. Fetch file contents
   const contextFiles = [];
   for (const candidate of topCandidateFiles) {
     try {
-      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${candidate.path}`;
-      const rawHeaders = { 'User-Agent': 'ContribReady-Engine/1.0' };
-      if (activeToken.length > 0) {
-        rawHeaders['Authorization'] = `Bearer ${activeToken}`;
-      }
-
-      const rawRes = await axios.get(rawUrl, {
-        timeout: 8000,
-        headers: rawHeaders
-      });
+      const rawRes = await fetchPublicFile(candidate.path);
 
       if (typeof rawRes.data === 'string' || typeof rawRes.data === 'object') {
         const text = typeof rawRes.data === 'string' ? rawRes.data : JSON.stringify(rawRes.data, null, 2);
@@ -233,8 +253,7 @@ export async function fetchRepositoryAndIssueContext(owner, repo, issueNumber, t
   let readmeSnippet = '';
   if (readmeItem && !contextFiles.some(f => f.path.toLowerCase().startsWith('readme'))) {
     try {
-      const readmeUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${readmeItem.path}`;
-      const readmeRes = await axios.get(readmeUrl, { timeout: 6000 });
+      const readmeRes = await fetchPublicFile(readmeItem.path, 6000);
       if (typeof readmeRes.data === 'string') {
         readmeSnippet = truncateContent(readmeRes.data, 80, 2500).text;
       }
@@ -248,8 +267,7 @@ export async function fetchRepositoryAndIssueContext(owner, repo, issueNumber, t
   let contributingSnippet = '';
   if (contribItem) {
     try {
-      const contribUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${contribItem.path}`;
-      const contribRes = await axios.get(contribUrl, { timeout: 6000 });
+      const contribRes = await fetchPublicFile(contribItem.path, 6000);
       if (typeof contribRes.data === 'string') {
         contributingSnippet = truncateContent(contribRes.data, 60, 2000).text;
       }
@@ -257,6 +275,9 @@ export async function fetchRepositoryAndIssueContext(owner, repo, issueNumber, t
       // Ignore
     }
   }
+
+  // Recheck before returning context acquired with a server credential.
+  if (activeToken) await getPublicRepository();
 
   // Extract structural tree summary (top 60 files)
   const treeSummary = validFiles.slice(0, 60).map(f => f.path);
