@@ -150,7 +150,7 @@ app.post('/api/analyze', async (req, res) => {
                         ghErr.message.startsWith('RATE_LIMITED') ? 'RATE_LIMITED' :
                         ghErr.message.startsWith('TOKEN_FORBIDDEN') ? 'TOKEN_FORBIDDEN' :
                         ghErr.message.startsWith('NOT_FOUND') ? 'NOT_FOUND' : 'GITHUB_API_ERROR';
-      return res.status(400).json({
+      return res.status(errorCode === 'NOT_FOUND' ? 404 : 400).json({
         success: false,
         errorCode,
         error: ghErr.message
@@ -262,9 +262,6 @@ app.listen(PORT, () => {
   console.log(`🧠 AI Provider: ${aiService.provider} | Model: ${aiService.model}`);
   console.log(`🔑 Live AI Key: ${aiService.apiKey ? 'Configured' : 'Demo/Fallback Mode'}`);
   console.log(`🐙 GitHub Token configured: ${Boolean(token && token.length > 0)}`);
-  if (token && token.length > 0) {
-    console.log(`🐙 GitHub Token length: ${token.length}`);
-  }
   console.log(`======================================================\n`);
 });
 
